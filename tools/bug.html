@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bug Bounty & Web/API Penetration Testing Methodology</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a21;
+    --text: #e6e9ef;
+    --muted: #9aa4b2;
+    --accent: #5eb8ff;
+    --border: #2a2f3a;
+    --code-bg: #1d222b;
+    --table-head: #1d222b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #ffffff;
+      --panel: #f7f8fa;
+      --text: #1b1f27;
+      --muted: #5a6473;
+      --accent: #0b6fb8;
+      --border: #e1e4ea;
+      --code-bg: #f1f3f6;
+      --table-head: #eef1f5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 40px 20px 100px;
+  }
+  h1 {
+    font-size: 1.9rem;
+    margin-top: 0;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 14px;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin-top: 2.6em;
+    padding-top: 0.4em;
+    border-top: 1px solid var(--border);
+  }
+  h3 {
+    font-size: 1.15rem;
+    margin-top: 1.8em;
+    color: var(--accent);
+  }
+  h4 {
+    font-size: 1.02rem;
+    margin-top: 1.6em;
+  }
+  p { color: var(--text); }
+  em { color: var(--muted); }
+  a { color: var(--accent); }
+  ul, ol { padding-left: 1.3em; }
+  li { margin: 0.25em 0; }
+  code {
+    background: var(--code-bg);
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  pre code {
+    display: block;
+    padding: 1em;
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1.2em 0;
+    font-size: 0.92rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--table-head);
+  }
+  tr:nth-child(even) td {
+    background: var(--panel);
+  }
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 2.5em 0;
+  }
+  .toc {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin: 1.5em 0 2.5em;
+  }
+  .toc > ul { margin: 0; padding-left: 1.1em; }
+  .toc a { text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  blockquote {
+    margin: 1em 0;
+    padding: 0.4em 1em;
+    border-left: 3px solid var(--accent);
+    background: var(--panel);
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1 id="bug-bounty-webapi-penetration-testing-methodology">Bug Bounty &amp; Web/API Penetration Testing Methodology</h1>
+<p>A practical, red-team-perspective methodology for web and API penetration testing: where to start, which tools map to which phase, the current OWASP Top 10 (2025) and OWASP API Security Top 10 with concrete testing steps, database- and framework-specific angles, and a conceptual zero-day research workflow.</p>
+<p><em>As of: 2026-12-26</em></p>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#part-1--methodology--recon">Methodology &amp; Recon</a></li>
+<li><a href="#part-2--owasp-top-10-2025--web-testing">OWASP Top 10 (2025) — Web Testing</a></li>
+<li><a href="#part-3--owasp-api-security-top-10-2023">OWASP API Security Top 10 (2023)</a></li>
+<li><a href="#part-4--databases--frameworks">Databases &amp; Frameworks</a></li>
+<li><a href="#part-5--zero-day-methodology--reporting">Zero-Day Methodology &amp; Reporting</a></li>
+</ol>
+<hr />
+<h2 id="part-1-methodology-recon">Part 1 — Methodology &amp; Recon</h2>
+<h3 id="engagement-types-scope-legality">Engagement Types, Scope &amp; Legality</h3>
+<p>Three terms get used loosely but mean different things in practice:</p>
+<ul>
+<li><strong>Bug bounty hunting</strong> — testing a company's assets under a public or private program's published scope and rules, for a reward. Authorization = the program page itself (check it every time; scope changes).</li>
+<li><strong>Penetration testing</strong> — a contracted, time-boxed engagement with a signed scope and rules of engagement (RoE), ending in a deliverable report. Authorization = the signed contract/RoE.</li>
+<li><strong>Red teaming</strong> — adversary emulation testing detection and response, not just vulnerabilities. Stealth matters, and the target's own security team may not be told it's happening, except a few trusted contacts (the "white cell").</li>
+</ul>
+<p>Before any testing: confirm scope (domains, IPs, API hosts, mobile apps), read the RoE (allowed techniques, blackout windows, data-handling rules, what counts as a denial-of-service), and never touch out-of-scope assets even if they look related. Testing outside scope is the single most common way a legitimate hunter gets banned from a program or exposed to legal risk.</p>
+<h3 id="methodology-frameworks-to-anchor-the-work">Methodology Frameworks to Anchor the Work</h3>
+<ul>
+<li><strong>PTES (Penetration Testing Execution Standard)</strong> — 7 phases: pre-engagement, intelligence gathering, threat modeling, vulnerability analysis, exploitation, post-exploitation, reporting.</li>
+<li><strong>OWASP WSTG (Web Security Testing Guide)</strong> — the standard checklist for web app testing: configuration, identity management, authentication, authorization, session management, input validation, error handling, cryptography, business logic, client-side testing.</li>
+<li><strong>OWASP ASVS (Application Security Verification Standard)</strong> — a control-requirements checklist, useful for phrasing findings as "which control is missing" rather than just "here's a bug."</li>
+<li><strong>OSSTMM</strong> — metrics-driven, more common in formal infrastructure pentests than in web-only bug bounty work.</li>
+<li><strong>MITRE ATT&amp;CK</strong> — a tactics/techniques/procedures (TTP) matrix. Mainly used in red team engagements to map actions to real adversary behavior and plan around detection.</li>
+<li><strong>NIST SP 800-115</strong> — the US government's technical guide to security testing, often referenced in compliance-driven pentests.</li>
+</ul>
+<p>A simplified kill-chain view that fits bug bounty too:</p>
+<p><strong>Recon → Scanning/Enumeration → Vulnerability Identification → Exploitation (proof-of-concept only) → Impact Chaining → Reporting.</strong></p>
+<h3 id="where-a-red-teamer-bug-hunter-actually-starts">Where a Red Teamer / Bug Hunter Actually Starts</h3>
+<p>Real hunting doesn't start by throwing payloads at a login form. It starts with building the widest accurate map of the attack surface, because most high-value bugs live on forgotten or undocumented assets, not the polished main app.</p>
+<p><strong>Step 1 — Passive Recon (no packets hit the target yet)</strong>
+- WHOIS/RDAP records and ASN lookups — who owns the IP ranges
+- Certificate Transparency logs (crt.sh, Censys) to pull every subdomain ever issued a certificate
+- Search-engine and Shodan/Censys dorking for exposed panels, docs, API specs, <code>.git</code> folders, backup files
+- Job postings and engineering blogs — they reveal the stack ("Senior Django Engineer" tells you the backend)
+- GitHub/GitLab search for leaked API keys, internal hostnames, old commits with removed secrets (secrets can survive in <code>git log</code> after deletion from the current file)
+- Wayback Machine / archive.org for old endpoints that still respond
+- LinkedIn/BuiltWith for org structure and technology fingerprinting</p>
+<p><strong>Step 2 — Active Recon / Asset Discovery</strong>
+- Subdomain enumeration: brute force + certificate/API-based + permutation scanning
+- DNS history and zone-walking where DNSSEC is misconfigured
+- Port scanning the discovered IP space
+- HTTP probing every live host for titles, status codes, headers, tech fingerprints
+- Wordlist-based content/directory discovery per discovered host
+- Visual recon — screenshotting hundreds of hosts quickly to triage what's worth deeper review</p>
+<p><strong>Step 3 — Mapping the Attack Surface</strong>
+- Tier the assets: primary app, admin panels, staging/dev/test subdomains, third-party integrations, mobile app backends, API gateways
+- Identify every authentication boundary — where a request needs a session/token versus where it's public
+- Identify every place user input crosses a trust boundary: forms, headers, JSON bodies, file uploads, WebSocket messages, GraphQL queries
+- Crawl the app logged-in and logged-out with a proxy recording every request, to build a full sitemap</p>
+<p><strong>Step 4 — Prioritization</strong>
+- Favor forgotten staging environments, newly shipped features (changelogs, recent commits), anything touching money/PII/auth, and API endpoints that are live but not called by the main UI
+- Red teams additionally prioritize initial-access vectors (phishing-susceptible services, VPN/remote-access portals, exposed RDP/SSH) and lateral-movement paths once a foothold exists — for pure web/API bug hunting the order above is standard</p>
+<h3 id="tooling-mapped-to-each-phase">Tooling Mapped to Each Phase</h3>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Purpose</th>
+<th>Common Tools</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Passive recon</td>
+<td>OSINT, cert transparency, leaks</td>
+<td>crt.sh, Shodan, Censys, GitHub dorking, theHarvester, Wayback Machine</td>
+</tr>
+<tr>
+<td>Subdomain enum</td>
+<td>Find hostnames</td>
+<td>Subfinder, Amass, Assetfinder, chaos (ProjectDiscovery)</td>
+</tr>
+<tr>
+<td>Resolving/probing</td>
+<td>Confirm live hosts</td>
+<td>httpx, dnsx, massdns</td>
+</tr>
+<tr>
+<td>Port scanning</td>
+<td>Find open services</td>
+<td>Nmap, Masscan, RustScan</td>
+</tr>
+<tr>
+<td>Screenshotting</td>
+<td>Visual triage</td>
+<td>Aquatone, Gowitness</td>
+</tr>
+<tr>
+<td>Content discovery</td>
+<td>Find hidden paths/files</td>
+<td>ffuf, gobuster, feroxbuster, dirsearch</td>
+</tr>
+<tr>
+<td>Crawling</td>
+<td>Build a sitemap</td>
+<td>Burp Suite Spider, Katana, hakrawler</td>
+</tr>
+<tr>
+<td>Intercepting proxy</td>
+<td>Inspect/modify every request</td>
+<td>Burp Suite (Pro/Community), OWASP ZAP, Caido</td>
+</tr>
+<tr>
+<td>Vulnerability scanning</td>
+<td>Automated checks</td>
+<td>Nuclei (template-based), Nikto, Burp Scanner</td>
+</tr>
+<tr>
+<td>Parameter discovery</td>
+<td>Find hidden params</td>
+<td>Arjun, ParamSpider, x8</td>
+</tr>
+<tr>
+<td>SQL injection</td>
+<td>Confirm/exploit SQLi</td>
+<td>sqlmap</td>
+</tr>
+<tr>
+<td>XSS</td>
+<td>Confirm reflected/stored/DOM XSS</td>
+<td>XSStrike, Dalfox, manual testing with Burp Repeater</td>
+</tr>
+<tr>
+<td>SSRF</td>
+<td>Out-of-band confirmation</td>
+<td>Burp Collaborator, interact.sh</td>
+</tr>
+<tr>
+<td>Subdomain takeover</td>
+<td>Dangling DNS records</td>
+<td>subzy, can-i-take-over-xyz (reference list)</td>
+</tr>
+<tr>
+<td>API testing</td>
+<td>Explore/fuzz API endpoints</td>
+<td>Postman, Insomnia, Burp (OpenAPI import), Kiterunner</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>Introspection/abuse</td>
+<td>GraphQL Voyager, InQL (Burp extension), graphql-cop</td>
+</tr>
+<tr>
+<td>Secrets in code</td>
+<td>Leaked keys/tokens</td>
+<td>TruffleHog, Gitleaks, GitHub dorks</td>
+</tr>
+<tr>
+<td>JS analysis</td>
+<td>Hidden endpoints/logic in bundles</td>
+<td>LinkFinder, SecretFinder, manual beautify + read</td>
+</tr>
+<tr>
+<td>General fuzzing</td>
+<td>Input mutation testing</td>
+<td>ffuf, wfuzz, Burp Intruder, Radamsa</td>
+</tr>
+<tr>
+<td>Reporting</td>
+<td>Screenshots/PoC capture</td>
+<td>Burp, ShareX/OBS, a CVSS calculator</td>
+</tr>
+</tbody>
+</table>
+<h3 id="attack-surface-components-to-always-check">Attack Surface Components to Always Check</h3>
+<ul>
+<li>Authentication flows: login, registration, password reset, MFA/2FA, SSO/OAuth redirect URIs, "remember me" tokens</li>
+<li>Session management: cookie flags (<code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>), session fixation, token entropy, logout/invalidation</li>
+<li>File upload handlers: type validation, path traversal in filenames, stored XSS via SVG/HTML uploads, pivoting an upload to code execution</li>
+<li>Any endpoint accepting an object ID (<code>user_id</code>, <code>order_id</code>, <code>invoice_id</code>) — the first thing to test for IDOR/BOLA</li>
+<li>Admin or internal panels, even when hidden from navigation (<code>/admin</code>, <code>/internal</code>, <code>/debug</code>, <code>/actuator</code>, <code>/console</code>)</li>
+<li>Third-party integrations: webhooks, payment gateways, SSO providers, analytics scripts — trust boundaries often leak here</li>
+<li>Exposed API documentation: <code>/swagger.json</code>, <code>/openapi.json</code>, GraphQL introspection, leaked Postman collections</li>
+<li>Error messages and stack traces: information disclosure, framework/version fingerprinting</li>
+<li>HTTP methods beyond GET/POST (PUT, DELETE, PATCH, OPTIONS, TRACE) — often unprotected even when GET/POST are locked down</li>
+<li>Client-side storage: localStorage/sessionStorage for sensitive tokens, deployed JS source maps, hardcoded secrets in bundles</li>
+</ul>
+<hr />
+<h2 id="part-2-owasp-top-10-2025-web-testing">Part 2 — OWASP Top 10 (2025) — Web Testing</h2>
+<p>OWASP released the Top 10:2025 in November 2025 (8th edition), replacing the 2021 list. SSRF was folded into Broken Access Control, and two categories are new: Software Supply Chain Failures and Mishandling of Exceptional Conditions. Each entry below keeps its 2021 name in parentheses since most existing tooling and writeups still use the old labels.</p>
+<h4 id="a012025-broken-access-control-merges-2021s-broken-access-control-ssrf">A01:2025 — Broken Access Control (merges 2021's Broken Access Control + SSRF)</h4>
+<p><strong>Theory:</strong> access control enforces that a user can only act within their intended permissions. 2025 folded Server-Side Request Forgery in here because both are fundamentally "a request reaching a resource it shouldn't." This is the single most exploited category in OWASP's data.</p>
+<p><strong>What to look for:</strong>
+- IDOR/BOLA — changing an object ID (<code>user_id</code>, <code>invoice_id</code>) in a request to access another user's data
+- Horizontal privilege escalation (peer user's data) and vertical (regular user reaching admin functions)
+- Forced browsing to admin/internal endpoints not linked from the UI
+- CORS misconfiguration (<code>Access-Control-Allow-Origin: *</code> with credentials, reflecting arbitrary origins)
+- SSRF: an endpoint that fetches a URL on the server's behalf (webhooks, PDF generators, image fetchers, URL preview features) — test with internal IPs and cloud metadata endpoints (<code>169.254.169.254</code>)
+- JWT tampering: <code>alg: none</code>, weak/guessable signing secrets, missing signature verification
+- Mass assignment that lets a client set fields like <code>role</code> or <code>isAdmin</code> it shouldn't control</p>
+<p><strong>Tools:</strong> Burp Autorize/AuthMatrix extensions (automate multi-account access checks), manual testing with two accounts of different privilege levels, Burp Collaborator or interact.sh for blind/out-of-band SSRF confirmation, jwt_tool for JWT attacks.</p>
+<h4 id="a022025-security-misconfiguration-was-2021s-5-now-2">A02:2025 — Security Misconfiguration (was 2021's #5, now #2)</h4>
+<p><strong>Theory:</strong> weak or inconsistent system settings — default credentials, open cloud storage, unnecessary services left exposed. Rising because of growing configuration complexity in cloud/hybrid deployments.</p>
+<p><strong>What to look for:</strong> missing security headers (CSP, <code>X-Frame-Options</code>, HSTS, <code>X-Content-Type-Options</code>), default admin credentials, exposed debug/actuator endpoints, directory listing enabled, verbose stack traces revealing framework/version, unnecessary HTTP methods enabled, leftover sample/default files, publicly readable cloud storage buckets.</p>
+<p><strong>Tools:</strong> Nuclei (misconfiguration templates), Nikto, manual header review in Burp, cloud-specific scanners (S3Scanner, CloudBrute) for bucket exposure.</p>
+<h4 id="a032025-software-supply-chain-failures-new-category-absorbs-2021s-vulnerable-outdated-components">A03:2025 — Software Supply Chain Failures (new category, absorbs 2021's Vulnerable &amp; Outdated Components)</h4>
+<p><strong>Theory:</strong> risk introduced through third-party libraries, dependencies, build systems and package registries. A single compromised dependency can cascade across every application that pulls it in — this is now treated as a root cause in its own right rather than a symptom.</p>
+<p><strong>What to look for:</strong> outdated dependencies with known CVEs, unpinned/floating version ranges, dependency confusion (an internal package name that also resolves on a public registry), leaked secrets in CI/CD config (<code>.github/workflows</code>, Jenkinsfiles), unsigned or unverifiable package sources, typosquatted package names.</p>
+<p><strong>Tools:</strong> <code>npm audit</code> / <code>pip-audit</code> / OWASP Dependency-Check / Snyk / Retire.js, Gitleaks or TruffleHog against CI configs and commit history, Syft for generating an SBOM to compare against known-vulnerable versions.</p>
+<h4 id="a042025-cryptographic-failures-was-2021s-2">A04:2025 — Cryptographic Failures (was 2021's #2)</h4>
+<p><strong>Theory:</strong> weak, outdated, or missing cryptography exposing sensitive data in transit or at rest.</p>
+<p><strong>What to look for:</strong> weak TLS ciphers/old protocol versions, hardcoded encryption keys in source or config, weak hashing for passwords (MD5/SHA1 instead of bcrypt/argon2), ECB mode encryption, predictable session tokens/reset tokens (low entropy), sensitive data appearing in URLs, logs, or browser history, improper certificate validation in backend-to-backend calls.</p>
+<p><strong>Tools:</strong> testssl.sh, SSLyze (TLS configuration), manual entropy analysis of tokens, Burp for spotting sensitive data in transit.</p>
+<h4 id="a052025-injection-was-2021s-3-the-first-time-it-hasnt-ranked-in-the-top-3">A05:2025 — Injection (was 2021's #3; the first time it hasn't ranked in the top 3)</h4>
+<p><strong>Theory:</strong> untrusted data sent to an interpreter — SQL, OS shell, LDAP, XPath, a NoSQL query, or a template engine — as part of a command, altering what gets executed. Cross-site scripting (XSS) sits inside this category too, since it's injection into the browser's rendering/script context.</p>
+<p><strong>What to look for:</strong> classic/blind/time-based/second-order SQL injection, OS command injection, LDAP/XPath injection, NoSQL injection (operator injection in MongoDB-style queries), Server-Side Template Injection (SSTI), reflected/stored/DOM-based XSS.</p>
+<p><strong>Tools:</strong> sqlmap (SQLi), Burp Intruder/Repeater for manual payload testing, XSStrike and Dalfox (XSS), manual SSTI probing with engine-specific syntax (see the Databases &amp; Frameworks section).</p>
+<h4 id="a062025-insecure-design-was-2021s-4">A06:2025 — Insecure Design (was 2021's #4)</h4>
+<p><strong>Theory:</strong> a flaw baked into the architecture itself — not a bug you patch, but a missing control you have to design in. The countermeasure is threat modeling during design, not a code fix after the fact.</p>
+<p><strong>What to look for:</strong> business-logic flaws (race conditions in payment or coupon-redemption flows, missing rate limits on sensitive actions, skipping required steps in a multi-step workflow by calling a later-stage endpoint directly), missing tenant isolation in multi-tenant apps, trust boundaries that were never modeled.</p>
+<p><strong>Tools:</strong> mostly manual — map the business logic step by step; Burp Turbo Intruder for single-packet race-condition testing; sequence diagrams to spot skippable steps.</p>
+<h4 id="a072025-authentication-failures-renamed-from-2021s-identification-authentication-failures">A07:2025 — Authentication Failures (renamed from 2021's Identification &amp; Authentication Failures)</h4>
+<p><strong>Theory:</strong> broken authentication lets an attacker compromise passwords, keys, or tokens, or exploit implementation flaws to assume another user's identity.</p>
+<p><strong>What to look for:</strong> weak password policies, missing rate limiting/lockout (credential stuffing, brute force), insecure password-reset or "remember me" flows, predictable session tokens, missing MFA on sensitive accounts, session fixation, JWT weaknesses (none-algorithm bypass, weak signing secret, missing expiry checks).</p>
+<p><strong>Tools:</strong> Burp Intruder for controlled brute-force within RoE limits, jwt_tool for JWT attacks, manual password-reset flow walkthroughs.</p>
+<h4 id="a082025-software-or-data-integrity-failures-was-2021s-8">A08:2025 — Software or Data Integrity Failures (was 2021's #8)</h4>
+<p><strong>Theory:</strong> code and infrastructure that doesn't verify integrity before trusting it — unsigned auto-updates, insecure deserialization, a CI/CD pipeline with no code-signing.</p>
+<p><strong>What to look for:</strong> insecure deserialization (Java, PHP, Python <code>pickle</code>, .NET <code>BinaryFormatter</code>), auto-update mechanisms with no signature verification, CI/CD pipelines that will run unsigned/unreviewed code, plugins or libraries loaded without integrity checks.</p>
+<p><strong>Tools:</strong> ysoserial and ysoserial.net (generating deserialization gadget-chain test payloads, authorized engagements only), manual source/config review where available.</p>
+<h4 id="a092025-security-logging-and-alerting-failures-renamed-from-2021s-security-logging-monitoring-failures">A09:2025 — Security Logging and Alerting Failures (renamed from 2021's Security Logging &amp; Monitoring Failures)</h4>
+<p><strong>Theory:</strong> insufficient logging or alerting means a breach goes undetected longer, which is a resilience failure as much as a technical one.</p>
+<p><strong>What to look for (from a tester's seat):</strong> does repeated failed-login activity trigger any lockout or visible response (a proxy for whether it's logged/alerted), can a sensitive action (password change, privilege change, data export) be performed without a trace, can client-supplied data make its way unsanitized into logs (log injection), are audit logs user-tamperable.</p>
+<p><strong>Tools:</strong> mostly observational during testing; for red team engagements this ties directly into detection-evasion and is reported as a finding in its own right.</p>
+<h4 id="a102025-mishandling-of-exceptional-conditions-new-category">A10:2025 — Mishandling of Exceptional Conditions (new category)</h4>
+<p><strong>Theory:</strong> poor error handling or failure logic that leaves the system in an insecure state during unexpected events — for example "failing open" (granting access) instead of "failing closed" (denying it) when a check errors out.</p>
+<p><strong>What to look for:</strong> send malformed JSON, oversized payloads, unexpected <code>null</code>s, and unusual encodings, then check whether validation/auth is skipped instead of rejecting the request; inspect error pages for stack traces or internal paths; test behavior when a dependent service times out or is unreachable — does the app bypass the check it depends on that service for.</p>
+<p><strong>Tools:</strong> Burp Intruder for edge-case/malformed-input fuzzing, manual fault injection (killing a dependency in a test environment, where authorized).</p>
+<hr />
+<h2 id="part-3-owasp-api-security-top-10-2023">Part 3 — OWASP API Security Top 10 (2023)</h2>
+<p>APIs fail differently than browser-rendered web apps: there is no client-side UI hiding which requests are possible, so authorization logic carries almost the entire security burden. The 2023 edition is still the current OWASP API Security Top 10.</p>
+<h4 id="api12023-broken-object-level-authorization-bola">API1:2023 — Broken Object Level Authorization (BOLA)</h4>
+<p><strong>Theory:</strong> the most common and most damaging API flaw. The API validates that a caller is authenticated but not that they're allowed to touch the specific object they're asking for.</p>
+<p><strong>What to check:</strong> swap ID values in path, query, and body parameters (<code>/orders/1001</code> → <code>/orders/1002</code>) across both read and write operations; test nested objects too — object A legitimately belongs to the caller, but can you reach object B through A's endpoint even though B belongs to someone else.</p>
+<p><strong>Tools:</strong> Burp with the Autorize extension (automates re-sending requests as a lower-privileged user), manual testing with two accounts of different ownership.</p>
+<h4 id="api22023-broken-authentication">API2:2023 — Broken Authentication</h4>
+<p><strong>Theory:</strong> API auth is often implemented ad hoc — a weak JWT check, an API key treated as if it alone proves identity, no throttling on auth endpoints.</p>
+<p><strong>What to check:</strong> JWT signature verification (<code>alg: none</code>, weak HMAC secret, missing <code>exp</code> check), API keys passed in URLs (logged, cached, leaked via referrer), missing rate limiting on login/OTP/password-reset endpoints, refresh tokens that never expire or can't be revoked.</p>
+<p><strong>Tools:</strong> jwt_tool, Burp Intruder (controlled rate-limit testing within RoE), Hydra for credential testing.</p>
+<h4 id="api32023-broken-object-property-level-authorization">API3:2023 — Broken Object Property Level Authorization</h4>
+<p><strong>Theory:</strong> merges 2019's Excessive Data Exposure and Mass Assignment. Object-level auth can be correct while individual <em>properties</em> on that object still leak (response has fields the UI never shows) or can be <em>set</em> by the client when they shouldn't (a write request accepts a privileged field).</p>
+<p><strong>What to check:</strong> diff the full raw API response against what the UI actually renders, looking for extra fields (<code>is_admin</code>, <code>internal_notes</code>, <code>ssn</code>); on write requests, try injecting unexpected JSON fields (<code>"role":"admin"</code>, <code>"isVerified":true</code>, <code>"balance":99999</code>) and see if the server accepts them.</p>
+<p><strong>Tools:</strong> Burp Repeater for manual field injection, Arjun for parameter discovery, manual response diffing.</p>
+<h4 id="api42023-unrestricted-resource-consumption">API4:2023 — Unrestricted Resource Consumption</h4>
+<p><strong>Theory:</strong> an API that doesn't cap requests per minute, payload size, result-set size, or the cost of an operation can be abused for denial of service or inflated infrastructure bills.</p>
+<p><strong>What to check:</strong> whether rate limiting actually throttles repeated calls, pagination limits (can a single call request an unbounded number of records), upload size caps, cost controls on expensive operations (search, bulk export, report generation), and — for GraphQL — query depth/complexity limits.</p>
+<p><strong>Tools:</strong> Burp Intruder/Turbo Intruder for controlled load testing (treat as a DoS-adjacent test — get explicit permission first), manual pagination-parameter testing.</p>
+<h4 id="api52023-broken-function-level-authorization">API5:2023 — Broken Function Level Authorization</h4>
+<p><strong>Theory:</strong> the function-level sibling of BOLA — a low-privilege caller reaches an admin-only <em>endpoint</em> because the server never checks role before executing it.</p>
+<p><strong>What to check:</strong> enumerate every endpoint (from API docs, JS bundles, the OpenAPI spec) and call admin/privileged ones with a low-privilege token; also try swapping the HTTP method on an endpoint (if <code>GET /users/1</code> is protected, is <code>DELETE /users/1</code> checked the same way).</p>
+<p><strong>Tools:</strong> Kiterunner or ffuf for endpoint enumeration, systematic retesting of every discovered endpoint under each privilege level.</p>
+<h4 id="api62023-unrestricted-access-to-sensitive-business-flows">API6:2023 — Unrestricted Access to Sensitive Business Flows</h4>
+<p><strong>Theory:</strong> the API can be fully authenticated and authorized and still cause business harm if a legitimate flow (ticket purchase, coupon redemption, account creation) can be automated at scale — scalping, spam accounts, inventory hoarding — without a classic "vulnerability" being present.</p>
+<p><strong>What to check:</strong> can a sensitive flow be scripted and repeated without friction such as CAPTCHA, device fingerprinting, or per-account/per-IP limits.</p>
+<p><strong>Tools:</strong> mostly business-logic analysis; scripted abuse simulation with Python/<code>requests</code>, done carefully and only within the program's rules of engagement.</p>
+<h4 id="api72023-server-side-request-forgery">API7:2023 — Server-Side Request Forgery</h4>
+<p><strong>Theory:</strong> the API-specific flavor of SSRF — any endpoint that accepts a URL as a parameter and fetches it server-side (webhooks, importers, URL-preview/unfurl features) is a candidate.</p>
+<p><strong>What to check:</strong> supply internal addresses as the target URL (<code>127.0.0.1</code>, <code>169.254.169.254</code> for cloud metadata, internal hostnames) and see whether the response leaks internal data or confirms a reachable internal service.</p>
+<p><strong>Tools:</strong> Burp Collaborator or interact.sh for out-of-band confirmation, manual testing against cloud metadata endpoints.</p>
+<h4 id="api82023-security-misconfiguration">API8:2023 — Security Misconfiguration</h4>
+<p><strong>Theory:</strong> the same root cause as the web version, with API-specific symptoms: verbose JSON error bodies with stack traces, permissive CORS on API responses, unnecessary HTTP methods enabled, default API gateway configurations left in place.</p>
+<p><strong>What to check:</strong> CORS headers on API responses, verbose error payloads, exposed API gateway admin interfaces, TLS not enforced, sample/default API keys still active.</p>
+<p><strong>Tools:</strong> Nuclei, manual header and error-response inspection.</p>
+<h4 id="api92023-improper-inventory-management">API9:2023 — Improper Inventory Management</h4>
+<p><strong>Theory:</strong> organizations lose track of which API versions are live — old/deprecated versions, undocumented "shadow" APIs, and debug endpoints often skip the controls applied to the current version.</p>
+<p><strong>What to check:</strong> versioned paths (<code>/v1/</code>, <code>/v2/</code>, <code>/api/old/</code>) that still respond, whether deprecated versions enforce the same auth/rate-limit rules as the current one, hidden API hosts referenced in JS bundles or mobile app binaries.</p>
+<p><strong>Tools:</strong> manual version enumeration, LinkFinder for JS-embedded endpoints, apktool/MobSF for mobile app backends when mobile is in scope.</p>
+<h4 id="api102023-unsafe-consumption-of-apis">API10:2023 — Unsafe Consumption of APIs</h4>
+<p><strong>Theory:</strong> attackers increasingly target the third-party APIs an application <em>consumes</em> rather than the application itself, because data coming back from a trusted integration is often under-validated compared to user input.</p>
+<p><strong>What to check:</strong> does the app validate/sanitize data from partner or third-party APIs to the same standard as user-supplied input; could a compromised or spoofed third-party response cause injection, SSRF, or a logic bypass downstream.</p>
+<p><strong>Tools:</strong> mostly architecture/code review; intercepting server-to-server traffic in a staging environment where that's possible.</p>
+<h3 id="api-testing-workflow">API Testing Workflow</h3>
+<ol>
+<li><strong>Get the spec first.</strong> Look for <code>/swagger.json</code>, <code>/openapi.json</code>, a Postman collection, or GraphQL introspection before fuzzing blind — a spec turns hours of discovery into minutes.</li>
+<li><strong>Authenticate as at least two roles</strong> (e.g. a normal user and an admin, or two separate normal users) so every endpoint can be diffed across privilege levels.</li>
+<li><strong>Walk every endpoint × every HTTP method systematically</strong>, not just the ones the main UI calls — import the spec into Burp/Postman and work through it method by method.</li>
+<li><strong>Test with and without a token, and with an expired or malformed token</strong> — a surprising number of endpoints fail open.</li>
+<li><strong>Test undocumented and deprecated versions</strong> the same way as the current one.</li>
+</ol>
+<h3 id="protocol-specific-notes">Protocol-Specific Notes</h3>
+<p><strong>GraphQL:</strong> run an introspection query if it's enabled to pull the full schema; test every query and mutation individually, not just the ones used by the frontend; check query depth/complexity limits (a deeply nested query can be a resource-consumption attack); check field-level authorization gaps (this is where BOPLA — API3 — shows up hardest in GraphQL, since one query can return many nested objects at once).</p>
+<p><strong>gRPC:</strong> usually needs server reflection enabled or a <code>.proto</code> file to decode messages; once decoded, the same OWASP categories apply underneath — it's just a different transport (HTTP/2) and serialization (protobuf instead of JSON).</p>
+<p><strong>WebSockets:</strong> authorization is often checked only at the handshake and never again — test whether a later message on the same connection is still authorization-checked, and whether messages can be replayed or tampered with.</p>
+<table>
+<thead>
+<tr>
+<th>Protocol</th>
+<th>Spec/Discovery Tool</th>
+<th>Testing Tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REST</td>
+<td>Swagger/OpenAPI UI, Postman collections</td>
+<td>Postman, Insomnia, Burp</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>Introspection query, GraphQL Voyager</td>
+<td>InQL (Burp extension), graphql-cop, Clairvoyance (schema guessing when introspection is off)</td>
+</tr>
+<tr>
+<td>gRPC</td>
+<td>Server reflection, <code>.proto</code> files</td>
+<td>grpcurl, grpcui, protoc</td>
+</tr>
+<tr>
+<td>WebSockets</td>
+<td>Burp's WebSocket history</td>
+<td>Burp WS message tampering, custom scripts with <code>websocket-client</code> (Python)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-4-databases-frameworks">Part 4 — Databases &amp; Frameworks</h2>
+<p>The same vulnerability class behaves differently depending on the database engine or backend framework behind the app. Knowing the stack changes which payload syntax and which bypass techniques apply.</p>
+<h3 id="sql-engines">SQL Engines</h3>
+<p>Tools like sqlmap detect the backend automatically, but manual and blind testing — and getting past a WAF — goes much faster when you recognize the engine from its error messages or behavior first.</p>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Comment styles</th>
+<th>Concatenation</th>
+<th>Time-delay (blind)</th>
+<th>Notable escalation path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MySQL / MariaDB</td>
+<td><code>--</code> (needs trailing space), <code>#</code>, <code>/* */</code></td>
+<td><code>CONCAT()</code></td>
+<td><code>SLEEP(5)</code></td>
+<td><code>LOAD_FILE()</code> / <code>INTO OUTFILE</code> for file read/write if <code>FILE</code> privilege and <code>secure_file_priv</code> allow it; error-based exfil via <code>extractvalue()</code>/<code>updatexml()</code></td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td><code>--</code>, <code>/* */</code></td>
+<td><code>\|\|</code></td>
+<td><code>pg_sleep(5)</code></td>
+<td>Stacked queries work by default (riskier than MySQL); <code>COPY ... TO/FROM PROGRAM</code> can reach command execution for a superuser-privileged connection</td>
+</tr>
+<tr>
+<td>MSSQL</td>
+<td><code>--</code>, <code>/* */</code></td>
+<td><code>+</code></td>
+<td><code>WAITFOR DELAY '0:0:5'</code></td>
+<td><code>xp_cmdshell</code> (if enabled) is a direct path to OS command execution; linked servers enable lateral movement</td>
+</tr>
+<tr>
+<td>Oracle</td>
+<td><code>--</code>, <code>/* */</code></td>
+<td><code>\|\|</code></td>
+<td><code>DBMS_LOCK.SLEEP()</code> (needs privilege) or DNS-based blind via <code>UTL_INADDR</code>/<code>UTL_HTTP</code></td>
+<td>Every <code>SELECT</code> needs <code>FROM dual</code> with no table; schema enumeration via <code>ALL_TABLES</code>/<code>ALL_TAB_COLUMNS</code></td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td><code>--</code>, <code>/* */</code></td>
+<td><code>\|\|</code></td>
+<td>no native sleep — use a heavy recursive query to create an observable delay</td>
+<td><code>ATTACH DATABASE</code> can read other files on disk in some configurations</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fingerprinting tips:</strong> force an error and read the message (each engine's syntax-error wording is distinctive), or send a payload with each engine's version function (<code>@@version</code>, <code>version()</code>, <code>banner from v$version</code>) and see which one returns cleanly.</p>
+<p><strong>Schema enumeration (all engines, same idea, different table names):</strong> MySQL/MSSQL/PostgreSQL expose <code>information_schema.tables</code> / <code>information_schema.columns</code>; Oracle uses <code>ALL_TABLES</code> / <code>ALL_TAB_COLUMNS</code>; SQLite uses <code>sqlite_master</code>.</p>
+<h3 id="nosql-other-data-stores">NoSQL &amp; Other Data Stores</h3>
+<p><strong>MongoDB:</strong> the classic NoSQL injection is operator injection — if an API accepts JSON and builds a query straight from it, sending <code>{"password": {"$ne": null}}</code> instead of a string can bypass a login check that was written as a simple equality match. Older or misconfigured deployments using <code>$where</code> or <code>mapReduce</code> evaluate attacker-controlled JavaScript server-side, which is its own injection class. Test by sending structured JSON objects in place of plain string fields wherever the app accepts JSON input.</p>
+<p><strong>Redis:</strong> an unauthenticated, directly reachable instance is a critical finding on its own — <code>CONFIG SET dir</code> / <code>CONFIG SET dbfilename</code> followed by <code>SAVE</code> can write an attacker-controlled file to disk (a path toward web shell or SSH key planting), and <code>MODULE LOAD</code> can load arbitrary code if module loading is enabled. Redis exposure is also a common confirmation target for SSRF (the "Redis via gopher://" class), since its protocol is simple enough to speak through a forged request.</p>
+<p><strong>Elasticsearch:</strong> unauthenticated instances (commonly on port 9200) can leak entire indices through <code>_search</code> or <code>_cat/indices</code>; query-DSL injection is possible if user input is concatenated into a query rather than passed as a parameter.</p>
+<p><strong>CouchDB:</strong> look for an exposed Fauxton/Futon admin interface and an open <code>_all_dbs</code> endpoint — both indicate missing authentication on the database layer itself.</p>
+<p><strong>Cassandra/CQL:</strong> less common as a direct target since most drivers use parameterized queries by default, but string-concatenated CQL is injectable the same way SQL is.</p>
+<p><strong>GraphQL-backed data stores:</strong> a GraphQL resolver is just a function that calls into whatever database sits behind it — if a resolver builds a Mongo query or a SQL string from unsanitized arguments, the underlying database's own injection class (NoSQL or SQL) still applies even though the request looks like GraphQL on the wire.</p>
+<h3 id="framework-specific-attack-surface">Framework-Specific Attack Surface</h3>
+<p><strong>JavaScript / Node (Express, Next.js, React/Vue/Angular on the client)</strong>
+- <strong>Prototype pollution:</strong> merging untrusted JSON into an object (older versions of lodash and similar deep-merge utilities) can pollute <code>Object.prototype</code>, with effects ranging from denial of service to remote code execution depending on what "gadget" in the app later reads that polluted property.
+- <code>child_process.exec()</code> with unsanitized input is straightforward command injection; prefer <code>execFile</code>/<code>spawn</code> with an argument array is the fix a report should point to.
+- <strong>npm supply chain:</strong> typosquatted package names, compromised maintainer accounts, and malicious <code>postinstall</code> scripts are a live and recurring threat class.
+- <strong>Next.js specifics:</strong> the image-optimization route (<code>/_next/image?url=...</code>) has been a known SSRF-adjacent surface; check for differences in how middleware and the eventual route handler normalize the path, since a mismatch there can bypass middleware-level auth checks.
+- <strong>Client-side framework escaping:</strong> React, Vue, and Angular auto-escape output by default, which cuts down classic reflected XSS — but <code>dangerouslySetInnerHTML</code> (React), <code>v-html</code> (Vue), and <code>[innerHTML]</code>/<code>bypassSecurityTrustHtml</code> (Angular) deliberately opt back out of that escaping and are worth grepping for in any available source.
+- Check where auth tokens are stored client-side — <code>localStorage</code> is readable by any script that runs on the page (so it's exposed to XSS), while an <code>HttpOnly</code> cookie is not.</p>
+<p><strong>Python (Django, Flask, FastAPI)</strong>
+- <strong>Django:</strong> the ORM is parameterized by default, but <code>.raw()</code> and <code>.extra()</code> can reintroduce SQL injection if they're built with string formatting; <code>mark_safe()</code> or <code>{% autoescape off %}</code> reintroduces XSS; <code>DEBUG=True</code> left on in production is an immediate, severe information-disclosure finding (full settings and stack traces); a leaked <code>SECRET_KEY</code> allows forging signed sessions and tokens.
+- <strong>Flask / Jinja2:</strong> Server-Side Template Injection is the signature Flask bug — if user input reaches <code>render_template_string()</code> unsanitized, a payload like <code>{{7*7}}</code> rendering as <code>49</code> confirms it; from there, escalation uses Jinja2 sandbox-escape gadget chains that walk through Python's object model (<code>__class__</code>, <code>__globals__</code>, and similar) to reach code execution.
+- <strong>FastAPI:</strong> Pydantic's validation is strong by default, so look instead at custom dependency-injection logic around authentication and any raw <code>eval()</code>/<code>exec()</code> usage.
+- <strong>Deserialization:</strong> <code>pickle.loads()</code> on untrusted data is a direct path to code execution in any of these frameworks; <code>yaml.load()</code> without <code>Loader=yaml.SafeLoader</code> has the same effect through YAML's tag system.</p>
+<p><strong>PHP (WordPress, Laravel, vanilla PHP)</strong>
+- <strong>WordPress:</strong> most real-world compromises come through outdated plugins/themes, not WordPress core — check installed plugin versions against known CVEs, <code>wp-content/uploads</code> permissions, <code>xmlrpc.php</code> (brute-force amplification and pingback-based SSRF), and REST API username enumeration (<code>/wp-json/wp/v2/users</code>).
+- <strong>Laravel:</strong> <code>APP_DEBUG=true</code> in production can leak stack traces and sometimes the <code>.env</code> file; Eloquent models without <code>$fillable</code>/<code>$guarded</code> set correctly are vulnerable to mass assignment; <code>unserialize()</code> on untrusted input enables PHP Object Injection via POP (property-oriented programming) gadget chains.
+- <strong>Vanilla PHP:</strong> <code>include</code>/<code>require</code> with a user-controlled path is Local/Remote File Inclusion; <code>system()</code>, <code>exec()</code>, <code>shell_exec()</code>, and backticks with unsanitized input are command injection.</p>
+<p><strong>Java (Spring and others)</strong>
+- <strong>Insecure deserialization</strong> of Java objects is the big one — any endpoint that deserializes untrusted data (an HTTP body of <code>application/x-java-serialized-object</code>, RMI, JMX) is a candidate for a gadget-chain attack via tools like ysoserial against known-vulnerable libraries on the classpath (Commons-Collections and similar).
+- <strong>XXE (XML External Entity):</strong> Java's default XML parsers are frequently vulnerable unless external entity resolution is explicitly disabled — test any endpoint that parses XML, including file uploads of formats that are secretly zipped XML (DOCX, XLSX, SVG).
+- <strong>Expression-language injection:</strong> user input reaching a server-side expression evaluator (Spring's SpEL, Struts' OGNL) can lead to code execution.
+- <strong>Data-binding/parameter-binding issues:</strong> Spring's automatic request-to-object binding has, at points, allowed manipulating internal framework state through crafted parameter names — worth checking whenever a framework exposes this kind of "bind anything by name" convenience.</p>
+<p><strong>Ruby (Rails) and .NET</strong>
+- <strong>Rails:</strong> mass assignment on older code that doesn't use strong parameters; <code>YAML.load</code> on untrusted input mirrors Python's pickle problem — full code execution through YAML's type-tagging system.
+- <strong>.NET / ASP.NET:</strong> classic ViewState deserialization is exploitable for remote code execution if the <code>machineKey</code> is known, weak, or has leaked; <code>BinaryFormatter</code> deserialization of untrusted data is the .NET equivalent of the Java/Python deserialization issues above; check IIS for directory browsing and an exposed <code>web.config</code>.</p>
+<hr />
+<h2 id="part-5-zero-day-methodology-reporting">Part 5 — Zero-Day Methodology &amp; Reporting</h2>
+<p>Zero-day research means finding a vulnerability before a vendor has shipped or published a fix. This section stays at the methodology level: how researchers find and responsibly report novel bugs, not working exploit code for any unpatched product.</p>
+<p><strong>Zero-day</strong> means a vulnerability the vendor doesn't know about yet — there's no patch and no public advisory. <strong>N-day</strong> means a patch already exists but many deployed systems haven't applied it; n-day research usually starts from a patch itself rather than from nothing.</p>
+<h3 id="how-researchers-actually-find-novel-bugs">How Researchers Actually Find Novel Bugs</h3>
+<p><strong>1. Source/code auditing (when source is available).</strong> Read for dangerous sinks and trace whether untrusted input can reach them: the same sink categories the OWASP sections above cover (query construction, deserialization, command execution, template rendering) apply to any codebase, not only web apps. For compiled/native code the sinks shift toward memory-safety issues — buffer overflows, use-after-free, type confusion, integer overflows feeding an allocation size.</p>
+<p><strong>2. Fuzzing.</strong> Feeding a target mutated or malformed input and watching for crashes or anomalous behavior.
+- <em>Coverage-guided fuzzing</em> (AFL++, libFuzzer, honggfuzz) instruments a binary so the fuzzer can tell which inputs reach new code paths, and is the standard approach for libraries, parsers, and file-format handlers.
+- <em>Grammar/structure-aware fuzzing</em> generates inputs that are still valid enough to get past a parser's early checks, which matters for anything with real structure (a protocol, a file format, a query language).
+- <em>Web applications</em> are rarely fuzzed with coverage-guided tools, since they usually aren't instrumented; here "fuzzing" mostly means structured parameter mutation (Burp Intruder, ffuf) combined with watching for behavioral differences — response time, length, status code — that reveal a path not visible from the outside.</p>
+<p><strong>3. Patch diffing (the core of n-day research).</strong> Compare a patched version of a binary or codebase against the version before it to see exactly what changed, then reason backward to the vulnerability the patch fixed. Tools: BinDiff and Diaphora for binary diffing; plain <code>git diff</code>/commit history for open-source patches. This is also how researchers judge whether unpatched systems still in production remain exploitable.</p>
+<p><strong>4. Dynamic analysis and instrumentation.</strong> Debuggers (gdb, WinDbg, x64dbg) and compiler sanitizers (AddressSanitizer, UndefinedBehaviorSanitizer) catch memory-corruption bugs during testing that static reading alone would miss.</p>
+<h3 id="lab-discipline-and-legal-boundaries">Lab Discipline and Legal Boundaries</h3>
+<ul>
+<li>Do this kind of work in an isolated, offline, snapshotable VM or lab — never against a production system or anything you don't have explicit authorization to test, even when your intent is purely research. The authorization rules from Part 1 apply here just as strictly, and testing unauthorized targets risks real legal exposure (the CFAA in the US, the Computer Misuse Act in the UK, and equivalents elsewhere) regardless of intent.</li>
+<li>Treat anything that could crash a production service or corrupt data as requiring explicit, separate permission beyond ordinary bug bounty scope.</li>
+</ul>
+<h3 id="responsible-disclosure-once-you-have-a-real-finding">Responsible Disclosure, Once You Have a Real Finding</h3>
+<ol>
+<li>Document the bug reproducibly and assess real-world impact and exploitability.</li>
+<li>Contact the vendor through an actual security channel — a <code>security.txt</code> file, a PSIRT address, or a private program on HackerOne/Bugcrowd — rather than a public forum or social media.</li>
+<li>Agree on a disclosure timeline. A 90-day coordinated-disclosure window (as used by Google Project Zero) is a common default, though many vendors negotiate a different window depending on complexity and how widely the product is deployed.</li>
+<li>If the vendor is unresponsive after reasonable, documented attempts, escalate through a coordinating body such as CERT/CC rather than going straight to public disclosure.</li>
+<li>Don't publish exploit details or working proof-of-concept code before a fix is available and users have had a realistic chance to patch.</li>
+<li>Consider requesting a CVE ID through MITRE or the relevant CNA once the vendor confirms the issue — this gives downstream users a stable reference to track the fix.</li>
+</ol>
+<h3 id="scoring-severity-cvss">Scoring Severity: CVSS</h3>
+<p>Use the official calculator at first.org rather than eyeballing a severity. The CVSS base score comes from: Attack Vector, Attack Complexity, Privileges Required, User Interaction, Scope, and the Confidentiality/Integrity/Availability impact triad. Report both the numeric score and the full vector string (e.g. <code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N</code>) so the reader can verify how you arrived at it, and note whether you used 3.1 or 4.0 since the two aren't directly comparable.</p>
+<h3 id="proof-of-concept-rules">Proof-of-Concept Rules</h3>
+<ul>
+<li>Prove impact with the minimum action necessary — don't go further into the system or the network than needed to demonstrate the bug.</li>
+<li>Use your own test accounts and synthetic data; never exfiltrate or display another real user's actual personal data, even to prove an IDOR exists — describe what you <em>could</em> access instead.</li>
+<li>Avoid anything resembling denial-of-service unless the program's rules explicitly allow it.</li>
+<li>Redact sensitive values (tokens, PII, internal hostnames belonging to other customers) in every screenshot before it goes in a report.</li>
+<li>Stop at proof. Chaining two or three findings together to show real business impact is good practice; continuing to pivot "because you can" is scope creep and can itself violate the rules of engagement.</li>
+</ul>
+<h3 id="report-structure">Report Structure</h3>
+<ol>
+<li><strong>Title</strong> — one line naming the vulnerability and the affected component.</li>
+<li><strong>Severity</strong> — CVSS score and full vector string.</li>
+<li><strong>Affected endpoint/component</strong> — exact URL, parameter, or API path.</li>
+<li><strong>Steps to reproduce</strong> — numbered, precise, and written so someone who has never seen the app can follow them.</li>
+<li><strong>Proof of impact</strong> — a screenshot or response snippet showing the result, not a full data dump.</li>
+<li><strong>Business impact</strong> — explained in terms specific to this target (what an attacker could actually do to this organization), not a generic description copied from the vulnerability class.</li>
+<li><strong>Suggested remediation</strong> — concrete, mapped to the relevant OWASP control.</li>
+</ol>
+<h3 id="end-to-end-workflow-tying-everything-together">End-to-End Workflow, Tying Everything Together</h3>
+<ol>
+<li><strong>Recon</strong> — passive and active discovery (Part 1) to build the asset map.</li>
+<li><strong>Map</strong> — tier the assets, find every trust boundary and authentication edge.</li>
+<li><strong>Identify</strong> — work through the OWASP Top 10:2025 and API Top 10:2023 checklists against each in-scope asset, informed by the database/framework specifics once the stack is known.</li>
+<li><strong>Confirm</strong> — reproduce each candidate finding cleanly, twice, before reporting it.</li>
+<li><strong>Chain</strong> — combine small findings into a realistic attack path where that's honest (an information leak plus an IDOR is a stronger report than either alone).</li>
+<li><strong>Report</strong> — write it the way the section above describes, and if a finding turns out to be a genuine zero-day rather than an in-scope application bug, switch to the responsible-disclosure path instead of a bounty report.</li>
+</ol>
+</div>
+</body>
+</html>
